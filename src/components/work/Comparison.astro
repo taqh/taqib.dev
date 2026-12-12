@@ -258,6 +258,7 @@ const label = `${subject} comparison`;
   .image-label,
   .zoom-label {
     position: absolute;
+    padding: 0.25rem 0.5rem;
     font-size: 0.75rem;
     line-height: 1rem;
     color: hsl(var(--foreground));
@@ -268,17 +269,11 @@ const label = `${subject} comparison`;
 
   .image-label {
     bottom: 0.5rem;
-    padding: 0.25rem 0.5rem;
   }
 
   .zoom-label {
     top: 0.5rem;
     right: 0.5rem;
-    display: grid;
-    place-items: center;
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0 0.625rem;
   }
 
   .close-zoom,
