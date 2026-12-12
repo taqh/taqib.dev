@@ -1,29 +1,302 @@
 ---
-import Screenshot from "@/components/work/Screenshot.astro";
+import ScreenshotImage from "@/components/work/ScreenshotImage.astro";
 
 interface Props {
   afterAlt: string;
   beforeAlt: string;
   /** Screenshot pair under src/assets/work. "rumpty/site" reads rumpty/site-before and rumpty/site-after. */
   name: string;
-  /** What the screenshots show. "hero section" captions them "Old hero section" and "Redesigned hero section". */
   subject: string;
 }
 
 const { afterAlt, beforeAlt, name, subject } = Astro.props;
-const shots = [
-  { alt: beforeAlt, caption: `Old ${subject}`, name: `${name}-before` },
-  { alt: afterAlt, caption: `Redesigned ${subject}`, name: `${name}-after` },
-];
+const label = `${subject} comparison`;
 ---
 
-<div class="not-prose my-10 flex flex-col gap-8">
-  {shots.map((shot) => (
-    <figure>
-      <Screenshot alt={shot.alt} name={shot.name} />
-      <figcaption class="text-muted-foreground mt-3 text-center text-sm">
-        {shot.caption}
-      </figcaption>
-    </figure>
-  ))}
-</div>
+<image-comparison class="not-prose my-10 block">
+  <figure>
+    <div data-comparison-inline>
+      <div class="comparison-frame origin-top-left" data-comparison-frame>
+        <div class="bg-muted relative overflow-hidden rounded-lg">
+          <ScreenshotImage
+            alt={afterAlt}
+            class="h-auto w-full"
+            name={`${name}-after`}
+          />
+          <span aria-hidden="true" class="image-label right-2">After</span>
+          <div class="before-layer bg-muted absolute inset-0">
+            <ScreenshotImage
+              alt={beforeAlt}
+              class="size-full object-contain object-top"
+              name={`${name}-before`}
+            />
+            <span aria-hidden="true" class="image-label left-2">Before</span>
+          </div>
+          <div
+            aria-hidden="true"
+            class="ring-border pointer-events-none absolute inset-0 rounded-lg ring-1 ring-inset"
+          ></div>
+        </div>
+        <button
+          aria-haspopup="dialog"
+          aria-label={`Zoom ${label}`}
+          class="zoom-button open-zoom absolute inset-0 cursor-zoom-in rounded-lg"
+          data-comparison-open
+          type="button"
+        >
+          <span class="zoom-label">Zoom</span>
+        </button>
+        <button
+          class="zoom-button close-zoom absolute inset-0 cursor-zoom-out rounded-lg"
+          data-comparison-close
+          type="button"
+        >
+          <span class="zoom-label">Close</span>
+        </button>
+        <input
+          aria-label={label}
+          class="comparison-range"
+          data-comparison-range
+          max="100"
+          min="0"
+          type="range"
+          value="50"
+        >
+        <div
+          aria-hidden="true"
+          class="comparison-indicator pointer-events-none absolute inset-0 overflow-hidden rounded-lg"
+        >
+          <span class="comparison-divider">
+            <span class="comparison-handle"></span>
+          </span>
+        </div>
+      </div>
+    </div>
+    <figcaption class="text-muted-foreground mt-3 text-center text-sm">
+      Drag to compare the old and redesigned {subject}.
+    </figcaption>
+  </figure>
+
+  <dialog
+    aria-label={`Zoomed ${label}`}
+    class="m-0 h-dvh max-h-none w-screen max-w-none place-items-center overflow-hidden overscroll-contain border-0 bg-transparent p-0 backdrop:bg-transparent open:grid"
+  >
+    <button
+      aria-label="Close zoomed comparison"
+      class="bg-background/95 absolute inset-0 cursor-zoom-out"
+      data-comparison-backdrop
+      data-comparison-close
+      tabindex="-1"
+      type="button"
+    ></button>
+    <div data-comparison-zoom></div>
+  </dialog>
+</image-comparison>
+
+<script>
+  import { animateZoomIn, animateZoomOut } from "@/lib/zoom-motion";
+
+  class ImageComparison extends HTMLElement {
+    connectedCallback() {
+      const inline = this.querySelector<HTMLElement>(
+        "[data-comparison-inline]"
+      );
+      const frame = this.querySelector<HTMLElement>("[data-comparison-frame]");
+      const range = this.querySelector<HTMLInputElement>(
+        "[data-comparison-range]"
+      );
+      const openButton = this.querySelector<HTMLButtonElement>(
+        "[data-comparison-open]"
+      );
+      const dialog = this.querySelector("dialog");
+      const zoom = this.querySelector("[data-comparison-zoom]");
+      const backdrop = this.querySelector<HTMLButtonElement>(
+        "[data-comparison-backdrop]"
+      );
+      if (
+        !(inline && frame && range && openButton && dialog && zoom && backdrop)
+      ) {
+        return;
+      }
+      const motion = { backdrop, panel: frame };
+      let closing = false;
+
+      const updateSplit = () => {
+        frame.style.setProperty("--split", `${range.value}%`);
+        range.setAttribute("aria-valuetext", `${range.value}% before`);
+      };
+      range.addEventListener("input", updateSplit);
+      updateSplit();
+
+      openButton.addEventListener("click", () => {
+        // Keep the figure's space in the article while the slider is in the dialog.
+        const thumbnail = frame.getBoundingClientRect();
+        const { height, width } = thumbnail;
+        inline.style.aspectRatio = `${width} / ${height}`;
+        frame.style.setProperty("--image-ratio", String(width / height));
+        zoom.append(frame);
+        dialog.showModal();
+        range.focus({ preventScroll: true });
+        animateZoomIn(motion, thumbnail);
+      });
+
+      const closeZoom = () => {
+        if (closing) {
+          return;
+        }
+        closing = true;
+        animateZoomOut(motion, inline.getBoundingClientRect(), () =>
+          dialog.close()
+        );
+      };
+      for (const button of this.querySelectorAll("[data-comparison-close]")) {
+        button.addEventListener("click", closeZoom);
+      }
+      dialog.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        closeZoom();
+      });
+
+      dialog.addEventListener("close", () => {
+        closing = false;
+        inline.append(frame);
+        inline.style.removeProperty("aspect-ratio");
+        openButton.focus({ preventScroll: true });
+      });
+    }
+  }
+
+  if (!customElements.get("image-comparison")) {
+    customElements.define("image-comparison", ImageComparison);
+  }
+</script>
+
+<style>
+  .comparison-frame {
+    --split: 50%;
+    --handle-size: 44px;
+    position: relative;
+  }
+
+  .before-layer {
+    clip-path: inset(0 calc(100% - var(--split)) 0 0);
+  }
+
+  .comparison-range {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: var(--handle-size);
+    margin: auto 0;
+    appearance: none;
+    touch-action: pan-y;
+    cursor: ew-resize;
+    opacity: 0;
+  }
+
+  .comparison-range::-webkit-slider-thumb {
+    width: 1px;
+    height: var(--handle-size);
+    appearance: none;
+  }
+
+  .comparison-range::-moz-range-thumb {
+    width: 1px;
+    height: var(--handle-size);
+    border: 0;
+  }
+
+  .comparison-divider {
+    position: absolute;
+    inset: 0 auto 0 var(--split);
+    width: 2px;
+    background: hsl(var(--accent));
+    box-shadow: 0 0 4px oklch(0 0 0 / 0.45);
+    translate: -50% 0;
+  }
+
+  .comparison-handle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    color: hsl(var(--foreground));
+    background: hsl(var(--background));
+    border: 1px solid hsl(var(--border));
+    border-radius: 50%;
+    translate: -50% -50%;
+  }
+
+  .comparison-handle::before,
+  .comparison-handle::after {
+    width: 6px;
+    height: 6px;
+    content: "";
+    border-top: 1.5px solid;
+    border-right: 1.5px solid;
+  }
+
+  .comparison-handle::before {
+    rotate: -135deg;
+  }
+
+  .comparison-handle::after {
+    rotate: 45deg;
+  }
+
+  .comparison-range:focus-visible ~ .comparison-indicator .comparison-handle,
+  .zoom-button:focus-visible {
+    outline: 2px solid hsl(var(--accent));
+    outline-offset: 2px;
+  }
+
+  .image-label,
+  .zoom-label {
+    position: absolute;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    color: hsl(var(--foreground));
+    background: hsl(var(--background) / 0.95);
+    border: 1px solid hsl(var(--border));
+    border-radius: 0.375rem;
+  }
+
+  .image-label {
+    bottom: 0.5rem;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .zoom-label {
+    top: 0.5rem;
+    right: 0.5rem;
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 0.625rem;
+  }
+
+  .close-zoom,
+  dialog .open-zoom {
+    display: none;
+  }
+
+  dialog .close-zoom {
+    display: block;
+  }
+
+  dialog .comparison-frame {
+    --zoom-gutters: clamp(1rem, 6.25vw, 4rem);
+    width: min(
+      100vw -
+      var(--zoom-gutters),
+      (100dvh - var(--zoom-gutters)) *
+      var(--image-ratio)
+    );
+  }
+</style>

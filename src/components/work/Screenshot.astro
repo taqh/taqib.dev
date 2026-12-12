@@ -1,5 +1,5 @@
 ---
-import { getImage, Image } from "astro:assets";
+import ScreenshotImage from "@/components/work/ScreenshotImage.astro";
 
 interface Props {
   alt: string;
@@ -7,42 +7,7 @@ interface Props {
   name: string;
 }
 
-const files = import.meta.glob<ImageMetadata>("/src/assets/work/**/*.png", {
-  eager: true,
-  import: "default",
-});
-
-/** One image per theme the site has. A site with one theme gets a single variant. */
-const variantsOf = (screenshot: string) => {
-  const base = `/src/assets/work/${screenshot}`;
-  const light = files[`${base}-light.png`];
-  const dark = files[`${base}-dark.png`];
-  if (light && dark) {
-    return [
-      { class: "dark:hidden", src: light },
-      { class: "hidden dark:block", src: dark },
-    ];
-  }
-  const single = files[`${base}.png`];
-  if (single) {
-    return [{ class: "", src: single }];
-  }
-  throw new Error(
-    `No screenshot named "${screenshot}". Add ${base}-light.png and ${base}-dark.png, or ${base}.png when the site has one theme.`
-  );
-};
-
 const { alt, name } = Astro.props;
-const variants = await Promise.all(
-  variantsOf(name).map(async (variant) => {
-    const fullSize = await getImage({
-      format: "webp",
-      quality: 90,
-      src: variant.src,
-    });
-    return { ...variant, zoomSrc: fullSize.src };
-  })
-);
 ---
 
 <button
@@ -52,17 +17,12 @@ const variants = await Promise.all(
   type="button"
 >
   <span class="sr-only">View full size:</span>
-  {variants.map((variant) => (
-    <Image
-      alt={alt}
-      class:list={["w-full rounded-lg border", variant.class]}
-      data-zoom-src={variant.zoomSrc}
-      quality={90}
-      sizes="(min-width: 768px) 688px, 100vw"
-      src={variant.src}
-      widths={[688, 1376, 2064]}
-    />
-  ))}
+  <ScreenshotImage
+    alt={alt}
+    class="w-full rounded-lg border"
+    name={name}
+    zoomable
+  />
 </button>
 
 <script>

@@ -1,9 +1,8 @@
+import { animateZoomIn, animateZoomOut } from "@/lib/zoom-motion";
+
 const MAX_MARGIN = 32;
 /** Scrolling further than this while zoomed closes the image. */
 const SCROLL_TOLERANCE = 40;
-const OPEN_MS = 320;
-const CLOSE_MS = 240;
-const EASING = "cubic-bezier(0.2, 0, 0, 1)";
 
 interface Parts {
   backdrop: HTMLDivElement;
@@ -14,9 +13,6 @@ interface Parts {
 let parts: Parts | undefined;
 let zoom: (Parts & { openedAt: number; thumb: HTMLImageElement }) | undefined;
 let closing = false;
-
-const prefersReducedMotion = () =>
-  matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Built on first use, and again after a page swap removes it. */
 const getParts = (): Parts => {
@@ -45,10 +41,6 @@ const getParts = (): Parts => {
   return parts;
 };
 
-/** Moves and scales a box from `to` back onto `from`, for a FLIP animation. */
-const flip = (from: DOMRect, to: DOMRect) =>
-  `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`;
-
 const zoomIn = (trigger: HTMLElement) => {
   const thumb = [...trigger.querySelectorAll("img")].find(
     (img) => img.offsetParent !== null
@@ -72,15 +64,7 @@ const zoomIn = (trigger: HTMLElement) => {
   thumb.style.visibility = "hidden";
   zoom = { backdrop, dialog, full, openedAt: scrollY, thumb };
 
-  if (!prefersReducedMotion()) {
-    const to = full.getBoundingClientRect();
-    const timing = { duration: OPEN_MS, easing: EASING };
-    full.animate(
-      [{ transform: flip(from, to) }, { transform: "none" }],
-      timing
-    );
-    backdrop.animate([{ opacity: 0 }, { opacity: 1 }], timing);
-  }
+  animateZoomIn({ backdrop, panel: full }, from);
 
   const { zoomSrc } = thumb.dataset;
   if (zoomSrc) {
@@ -102,45 +86,21 @@ const zoomOut = () => {
     return;
   }
   const { backdrop, dialog, full, thumb } = zoom;
-  const finish = () => {
-    for (const animation of [
-      ...full.getAnimations(),
-      ...backdrop.getAnimations(),
-    ]) {
-      animation.cancel();
-    }
-    dialog.close();
-    full.removeAttribute("src");
-    thumb.style.visibility = "";
-    zoom = undefined;
-    closing = false;
-  };
-
-  if (prefersReducedMotion()) {
-    finish();
-    return;
-  }
+  const closingZoom = zoom;
   closing = true;
-  const timing = {
-    duration: CLOSE_MS,
-    easing: EASING,
-    fill: "forwards",
-  } as const;
-  backdrop.animate([{ opacity: 1 }, { opacity: 0 }], timing);
-  full
-    .animate(
-      [
-        { transform: "none" },
-        {
-          transform: flip(
-            thumb.getBoundingClientRect(),
-            full.getBoundingClientRect()
-          ),
-        },
-      ],
-      timing
-    )
-    .finished.then(finish, finish);
+  animateZoomOut(
+    { backdrop, panel: full },
+    thumb.getBoundingClientRect(),
+    () => {
+      if (zoom === closingZoom) {
+        dialog.close();
+        full.removeAttribute("src");
+        thumb.style.visibility = "";
+        zoom = undefined;
+        closing = false;
+      }
+    }
+  );
 };
 
 document.addEventListener("click", (event) => {

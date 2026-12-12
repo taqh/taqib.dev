@@ -1,0 +1,64 @@
+---
+import { getImage, Image } from "astro:assets";
+
+interface Props {
+  alt: string;
+  class: string;
+  name: string;
+  zoomable?: boolean;
+}
+
+const files = import.meta.glob<ImageMetadata>("/src/assets/work/**/*.png", {
+  eager: true,
+  import: "default",
+});
+const INLINE_SIZES = "(min-width: 768px) 688px, 100vw";
+
+/** One image per theme the site has. A site with one theme gets a single variant. */
+const variantsOf = (screenshot: string) => {
+  const base = `/src/assets/work/${screenshot}`;
+  const light = files[`${base}-light.png`];
+  const dark = files[`${base}-dark.png`];
+  if (light && dark) {
+    return [
+      { class: "dark:hidden", src: light },
+      { class: "hidden dark:block", src: dark },
+    ];
+  }
+  const single = files[`${base}.png`];
+  if (single) {
+    return [{ class: "", src: single }];
+  }
+  throw new Error(
+    `No screenshot named "${screenshot}". Add ${base}-light.png and ${base}-dark.png, or ${base}.png when the site has one theme.`
+  );
+};
+
+const { alt, class: className, name, zoomable = false } = Astro.props;
+const variants = await Promise.all(
+  variantsOf(name).map(async (variant) => {
+    const fullSize = zoomable
+      ? await getImage({ format: "webp", quality: 90, src: variant.src })
+      : undefined;
+    const widths = [688, 1376, 2064];
+    if (!zoomable && variant.src.width > 2064) {
+      widths.push(variant.src.width);
+    }
+    return { ...variant, widths, zoomSrc: fullSize?.src };
+  })
+);
+---
+
+{variants.map((variant) => (
+  <Image
+    alt={alt}
+    class:list={[className, variant.class]}
+    data-zoom-src={variant.zoomSrc}
+    draggable={zoomable ? undefined : "false"}
+    loading="lazy"
+    quality={90}
+    sizes={zoomable ? INLINE_SIZES : `auto, ${INLINE_SIZES}`}
+    src={variant.src}
+    widths={variant.widths}
+  />
+))}
